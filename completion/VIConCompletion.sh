@@ -47,7 +47,7 @@ _vicon_complete() {
 	cur="${COMP_WORDS[COMP_CWORD]}"
 	prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-	local options="--help -h -? --version -v --config --save --load --check --debug --enumerate --blink --serial --sn --interactive --theme --json --json-list --delay -d --preset -p --recall -r --wavegen --awg --read-dev --rd --read-sys --rs --read-out --ro --read-act --ra --read-pre --rp --on --off --millivolts --mv --milliamps --ma --ovp --ocp --opp --otp --rpp --auto-on --volume --backlight"
+	local options="--help -h -? --version -v --config --save --load --check --debug --enumerate --blink --serial --sn --interactive --theme --json --json-list --delay -d --preset -p --recall -r --wavegen --awg --read-dev --rd --read-sys --rs --read-out --ro --read-act --ra --read-pre --rp --on --off --millivolts --mv --milliamps --ma --ovp --ocp --opp --otp --rpp --auto-on --volume --backlight --client --server"
 	local themes="classic black-and-white grey dark-red dark-green dark-magenta cyan gold blue blue-violet"
 
 	case "$prev" in

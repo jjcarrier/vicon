@@ -359,6 +359,9 @@ namespace LibDP100
         public void Disconnect()
         {
             Connected = false;
+            outputValid = false;
+            systemParamsValid = false;
+            Array.Fill(presetsValid, false);
             Dispose();
         }
 
@@ -390,6 +393,11 @@ namespace LibDP100
         /// </summary>
         public void StopWorkerThread()
         {
+            if (!workerThreadRun && !workerThread.IsAlive)
+            {
+                return;
+            }
+
             workerThreadRun = false;
             workerThreadWake.Set();
             if (workerThread != Thread.CurrentThread && workerThread.IsAlive)
