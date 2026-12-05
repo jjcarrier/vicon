@@ -1,5 +1,7 @@
 using HidSharp;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 
 namespace LibDP100
@@ -129,6 +131,11 @@ namespace LibDP100
         /// The HID stream in which all communications is performed through.
         /// </summary>
         private HidStream? hidStream;
+
+        /// <summary>
+        /// A macOS specific lock to handle limitation with exclusive access.
+        /// </summary>
+        private FileStream? macDeviceLock;
 
         /// <summary>
         /// Mutex to ensure single-access to underlying HID stream.
@@ -275,14 +282,22 @@ namespace LibDP100
 
             foreach (HidDevice dev in hidDeviceList)
             {
-                if (dev.TryOpen(openConfig, out hidStream))
+                if (TryOpenDevice(dev, openConfig))
                 {
-                    Connected = true;
-                    hidStream.ReadTimeout = Timeout.Infinite;
-                    hidInputReportLength = dev.GetMaxInputReportLength();
-                    hidSerialNumber = dev.GetSerialNumber();
-                    status = PowerSupplyResult.OK;
-                    break;
+                    try
+                    {
+                        Connected = true;
+                        hidStream!.ReadTimeout = Timeout.Infinite;
+                        hidInputReportLength = dev.GetMaxInputReportLength();
+                        hidSerialNumber = dev.GetSerialNumber();
+                        status = PowerSupplyResult.OK;
+                        break;
+                    }
+                    catch
+                    {
+                        Disconnect();
+                        throw;
+                    }
                 }
             }
 
@@ -301,9 +316,6 @@ namespace LibDP100
         {
             PowerSupplyResult status = PowerSupplyResult.DeviceNotConnected;
             var hidDeviceList = list.GetHidDevices(VendorID, ProductID).ToArray();
-            OpenConfiguration openConfig = new OpenConfiguration();
-            openConfig.SetOption(OpenOption.Exclusive, true);
-
             if (hidDeviceList.Length == 0)
             {
                 return status;
@@ -317,22 +329,29 @@ namespace LibDP100
 
             foreach (HidDevice dev in hidDeviceList)
             {
-                if (dev.TryOpen(out hidStream))
+                if (TryOpenDevice(dev, null))
                 {
-                    Connected = true;
-                    hidStream.ReadTimeout = Timeout.Infinite;
-                    hidInputReportLength = dev.GetMaxInputReportLength();
-
-                    if (GetDeviceInfo() == PowerSupplyResult.OK &&
-                        Device.SerialNumber == serialNumber)
+                    try
                     {
                         Connected = true;
-                        hidSerialNumber = dev.GetSerialNumber();
-                        status = PowerSupplyResult.OK;
-                        break;
+                        hidStream!.ReadTimeout = Timeout.Infinite;
+                        hidInputReportLength = dev.GetMaxInputReportLength();
+
+                        if (GetDeviceInfo() == PowerSupplyResult.OK &&
+                            Device.SerialNumber == serialNumber)
+                        {
+                            hidSerialNumber = dev.GetSerialNumber();
+                            status = PowerSupplyResult.OK;
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                        Disconnect();
+                        throw;
                     }
 
-                    Connected = false;
+                    Disconnect();
                 }
             }
 
@@ -1228,13 +1247,53 @@ namespace LibDP100
         /// </summary>
         private void Dispose()
         {
-            if (hidStream != null)
+            try
             {
-                hidStream.Dispose();
+                if (hidStream != null)
+                {
+                    hidStream.Dispose();
+                    hidStream = null;
+                }
+            }
+            finally
+            {
+                macDeviceLock?.Dispose();
+                macDeviceLock = null;
             }
         }
 
         #region Core Utils
+
+        private bool TryOpenDevice(HidDevice device, OpenConfiguration? openConfig)
+        {
+            if (!OperatingSystem.IsMacOS())
+            {
+                return openConfig == null
+                    ? device.TryOpen(out hidStream)
+                    : device.TryOpen(openConfig, out hidStream);
+            }
+
+            // HidSharp's exclusive option uses file-region locks, which .NET does not support on macOS.
+            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(device.DevicePath)));
+            string lockPath = Path.Combine(Path.GetTempPath(), $"vicon-hid-{hash}.lock");
+            try
+            {
+                macDeviceLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+
+            if (device.TryOpen(out hidStream))
+            {
+                return true;
+            }
+
+            macDeviceLock.Dispose();
+            macDeviceLock = null;
+            return false;
+        }
 
         /// <summary>
         /// Process the device list change event and conditionally call the application
