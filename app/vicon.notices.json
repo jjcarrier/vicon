@@ -1,5 +1,12 @@
 [
     {
+        "id": "WN0002",
+        "severity": "WARNING",
+        "type": "Functional",
+        "version": "v1.2.0",
+        "message": "Control + L now locks the UI. Pressing P followed by 0-9 restores the preset state. The SHIFT modifier was dropped from these controls for portability reasons."
+    },
+    {
         "id": "WN0001",
         "severity": "WARNING",
         "type": "Functional",

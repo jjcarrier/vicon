@@ -8,7 +8,7 @@
     <Company>Jon Carrier</Company>
     <Authors>Jon Carrier</Authors>
     <Copyright>Copyright 2024-2026 Jon Carrier</Copyright>
-    <Description>Alientek-DP100 Library</Description>
+    <Description>AlienTek-DP100 Library</Description>
   </PropertyGroup>
 
   <ItemGroup>
