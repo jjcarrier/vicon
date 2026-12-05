@@ -90,6 +90,13 @@ however other fonts should work using similar styling.
   - Visual Studio `.NET desktop environment` workload.
   - Dedicated nuget install: `winget install Microsoft.NuGet`.
 
+### macOS
+
+- .NET 10 SDK
+- NOTE: vicon uses a cooperative lock in the temporary directory to prevent vicon
+  processes sharing that directory from controlling the same DP100. Other HID
+  programs do not necessarily honor this lock.
+
 ### Linux
 
 - .NET 10 SDK
@@ -270,6 +277,10 @@ may differ from the values currently set on the output. To load/recall a preset
 simply involves pressing the corresponding number. If the output is currently `ON`
 the output will switch to `OFF`.
 
+To restore a preset from non-volatile storage, press `p` followed by its number
+(`0`-`9`). Pressing another key cancels the pending restore. As with other
+controls, queued input may be discarded after a slow operation.
+
 > [!NOTE]
 > It is possible during transition from one preset to another that `OVP`/`OCP`
 > faults trigger. In favor of keeping the UI responsive only moderate delay
@@ -296,10 +307,12 @@ scheme may switch to further differentiate this state from the normal state.
 
 #### Locked State
 
-The TUI supports a locked state enabled via `Ctrl + Shift + L`. This prevents
-accidental modification of the output while `LOCKED` is displayed in the top right
-of the interface. Depending on the applied-theme, the UI color scheme may switch
-to further differentiate this state from the normal state.
+The TUI supports a locked state toggled via `Ctrl + L` (also `Ctrl + Shift + L`
+where the terminal reports it). This prevents accidental modification of the
+output while `LOCKED` is displayed in the top right of the interface. `q` does
+not exit while locked; `Ctrl + C` remains available as an emergency exit.
+Depending on the applied-theme, the UI color scheme may switch to further
+differentiate this state from the normal state.
 
 #### AWG Mode
 
