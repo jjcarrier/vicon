@@ -45,12 +45,19 @@ namespace PowerSupplyApp
             while (true)
             {
                 PowerSupply psu = new();
-                if (psu.Connect() != PowerSupplyResult.OK)
+                PowerSupplyResult connectResult = psu.Connect();
+                if (connectResult != PowerSupplyResult.OK)
                 {
+                    if (supplies.Count == 0 && connectResult != PowerSupplyResult.DeviceNotConnected)
+                    {
+                        Console.Error.WriteLine($"Unable to find a compatible device ({connectResult}). It may be in use or inaccessible.");
+                    }
+                    psu.Disconnect();
                     break;
                 }
 
-                if (psu.GetDeviceInfo() == PowerSupplyResult.OK)
+                PowerSupplyResult infoResult = psu.GetDeviceInfo();
+                if (infoResult == PowerSupplyResult.OK)
                 {
                     var alias = devices.FirstOrDefault(a => a.Serial == psu.Device.SerialNumber);
                     if (alias != null)
@@ -59,6 +66,12 @@ namespace PowerSupplyApp
                     }
 
                     supplies.Add(new EnumeratedSupply(psu, false));
+                }
+                else
+                {
+                    Console.Error.WriteLine($"Unable to read device information ({infoResult}).");
+                    psu.Disconnect();
+                    break;
                 }
             }
 
