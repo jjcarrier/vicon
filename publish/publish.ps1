@@ -88,12 +88,20 @@ function Publish-Artifact
         [switch]$SelfContained
     )
 
+    if ($Runtime -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]*$') {
+        throw "Invalid runtime identifier: $Runtime"
+    }
+
     if ($SelfContained) {
         $outPath = Join-Path -Path $standAloneBuildPath -ChildPath $Runtime
         $scOption = '--self-contained'
     } else {
         $outPath = Join-Path -Path $buildPath -ChildPath $Runtime
         $scOption = $null
+    }
+
+    if (Test-Path -LiteralPath $outPath) {
+        Remove-Item -LiteralPath $outPath -Recurse -Force -ErrorAction Stop
     }
 
     dotnet publish "../app/PowerControllerApp.csproj" $scOption --configuration Release --runtime $Runtime --output $outPath `
