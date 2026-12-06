@@ -297,16 +297,16 @@ namespace PowerSupplyApp
                 .AddRow(new Markup("[blue]=[/]/[blue]+[/]"), new Markup("Output ON"))
                 .AddRow(new Markup("[blue]-[/]/[blue]_[/]"), new Markup("Output OFF (Fault Reset)"))
                 .AddRow(new Markup("[blue]w[/]/[blue]W[/]"), new Markup("Increment Millivolts (x1/x10)"))
-                .AddRow(new Markup("[blue]v[/]/[blue]V[/]"), new Markup("Decrement Millivolts (x1/x10)"))
+                .AddRow(new Markup("[blue]s[/]/[blue]S[/]"), new Markup("Decrement Millivolts (x1/x10)"))
                 .AddRow(new Markup("[blue]d[/]/[blue]D[/]"), new Markup("Increment Milliamps (x1/x10)"))
                 .AddRow(new Markup("[blue]a[/]/[blue]A[/]"), new Markup("Decrement Milliamps (x1/x10)"))
                 .AddRow(new Markup("[blue]0[/]-[blue]9[/]"), new Markup("Preset Selection"))
                 .AddRow(new Markup("[blue]Alt[/] + [blue]0[/]-[blue]9[/]"), new Markup("Alter/Store Current Setpoints to Preset"))
                 .AddRow(new Markup("[blue]↑[/]/[blue]↓[/]/[blue]←[/]/[blue]→[/]"), new Markup("Entry Navigation"))
                 .AddRow(new Markup("[blue]Shift[/] + [blue]↑[/]/[blue]↓[/]"), new Markup("Digit Modification"))
-                .AddRow(new Markup("[blue]Control[/] + [blue]Shift[/] + [blue]L[/]"), new Markup("Lock/Unlock Device Controls"))
+                .AddRow(new Markup("[blue]Control[/] + [blue]L[/]"), new Markup("Lock/Unlock Device Controls"))
                 .AddRow(new Markup("[blue]i[/]/[blue]I[/]"), new Markup("Device Information"))
-                .AddRow(new Markup("[blue]q[/]/[blue]Q[/]"), new Markup("Quit Application"))
+                .AddRow(new Markup("[blue]q[/]/[blue]Q[/]"), new Markup("Quit Interactive Mode (when unlocked)"))
                 .AddRow(new Markup("[blue]/[/]/[blue]?[/]"), new Markup("Show Controls"));
         }
 
@@ -675,7 +675,10 @@ namespace PowerSupplyApp
         /// <returns>The grid containing the current state of the device.</returns>
         private static Grid GetDataGrid(PowerSupply supply, PowerSupplySetpoint setpoint, PowerSupplySystemParams system, PowerSupplyActiveState active)
         {
-            string controlsCaption = wavegenMode ? "Press Q to Quit." : "Press Q to Quit. Press ? to Show Controls.";
+            string controlsCaption = wavegenMode ?
+                (ControlsLocked ? "Controls locked. Press Ctrl+L to Unlock." : "Press Q to Quit.") :
+                (ControlsLocked ? "Controls locked. Press Ctrl+L to Unlock. Press ? to Show Controls." :
+                "Press Q to Quit. Press ? to Show Controls.");
             Grid grid = new Grid()
                 .AddColumns(1)
                 .AddRow(GetDataTable(supply, setpoint, system, active))
@@ -693,119 +696,6 @@ namespace PowerSupplyApp
         }
 
         /// <summary>
-        /// Process keyboard events for extended, more complex key strokes.
-        /// </summary>
-        /// <param name="key">The keypress information.</param>
-        /// <returns>The detected keyboard event.</returns>
-        private static KeyboardEvent GetKeyboardEventExtended(ConsoleKeyInfo key)
-        {
-            if (key.Modifiers.HasFlag(ConsoleModifiers.Control | ConsoleModifiers.Shift))
-            {
-                switch (key.Key)
-                {
-                    case ConsoleKey.L:
-                        ControlsLocked ^= true;
-                        if (ControlsLocked)
-                        {
-                            return KeyboardEvent.LockControls;
-                        }
-                        else
-                        {
-                            return KeyboardEvent.UnlockControls;
-                        }
-
-                    default:
-                        return KeyboardEvent.None;
-                }
-            }
-            else if (key.Modifiers.HasFlag(ConsoleModifiers.Alt))
-            {
-                switch (key.Key)
-                {
-                    case ConsoleKey.D0:
-                    case ConsoleKey.D1:
-                    case ConsoleKey.D2:
-                    case ConsoleKey.D3:
-                    case ConsoleKey.D4:
-                    case ConsoleKey.D5:
-                    case ConsoleKey.D6:
-                    case ConsoleKey.D7:
-                    case ConsoleKey.D8:
-                    case ConsoleKey.D9:
-                        byte preset = (byte)(key.KeyChar - '0');
-                        return KeyboardEvent.SavePreset0 + preset;
-
-                    default:
-                        return KeyboardEvent.None;
-                }
-            }
-            else if (key.Modifiers.HasFlag(ConsoleModifiers.Control))
-            {
-                switch (key.Key)
-                {
-                    case ConsoleKey.D0:
-                    case ConsoleKey.D1:
-                    case ConsoleKey.D2:
-                    case ConsoleKey.D3:
-                    case ConsoleKey.D4:
-                    case ConsoleKey.D5:
-                    case ConsoleKey.D6:
-                    case ConsoleKey.D7:
-                    case ConsoleKey.D8:
-                    case ConsoleKey.D9:
-                        byte preset = (byte)(key.Key - '0');
-                        return KeyboardEvent.SavePreset0 + preset;
-
-                    default:
-                        return KeyboardEvent.None;
-                }
-            }
-            else if (key.Modifiers.HasFlag(ConsoleModifiers.Shift))
-            {
-                switch (key.Key)
-                {
-                    case ConsoleKey.D0:
-                    case ConsoleKey.D1:
-                    case ConsoleKey.D2:
-                    case ConsoleKey.D3:
-                    case ConsoleKey.D4:
-                    case ConsoleKey.D5:
-                    case ConsoleKey.D6:
-                    case ConsoleKey.D7:
-                    case ConsoleKey.D8:
-                    case ConsoleKey.D9:
-                        byte preset = (byte)(key.KeyChar - '0');
-                        return KeyboardEvent.RecallPreset0 + preset;
-
-                    case ConsoleKey.UpArrow:
-                        return KeyboardEvent.IncrementDigit;
-                    case ConsoleKey.DownArrow:
-                        return KeyboardEvent.DecrementDigit;
-
-                    default:
-                        return KeyboardEvent.None;
-                }
-            }
-            else
-            {
-                switch (key.Key)
-                {
-                    case ConsoleKey.UpArrow:
-                        return KeyboardEvent.PreviousControl;
-                    case ConsoleKey.DownArrow:
-                        return KeyboardEvent.NextControl;
-                    case ConsoleKey.RightArrow:
-                        return KeyboardEvent.PreviousDigit;
-                    case ConsoleKey.LeftArrow:
-                        return KeyboardEvent.NextDigit;
-                    case ConsoleKey.Enter:
-                    default:
-                        return KeyboardEvent.None;
-                }
-            }
-        }
-
-        /// <summary>
         /// Processes key press events. To be called regularly by the application task.
         /// </summary>
         /// <returns>The detected keyboard event.</returns>
@@ -816,12 +706,24 @@ namespace PowerSupplyApp
                 return KeyboardEvent.None;
             }
 
+            return GetKeyboardEvent(ReadKeyAndDiscardPending());
+        }
+
+        private static ConsoleKeyInfo ReadKeyAndDiscardPending()
+        {
             ConsoleKeyInfo key = Console.ReadKey(true);
 
-            // Flush the input buffer.
+            // Avoid replaying stale input after a slow operation.
             while (Console.KeyAvailable)
-                Console.ReadKey(false);
+            {
+                Console.ReadKey(true);
+            }
 
+            return key;
+        }
+
+        private static KeyboardEvent GetKeyboardEvent(ConsoleKeyInfo key)
+        {
             if (ViewMode == ViewMode.Controls)
             {
                 return KeyboardEvent.ReturnToNormal;
@@ -834,124 +736,88 @@ namespace PowerSupplyApp
             {
                 return KeyboardEvent.ReturnToNormal;
             }
-            else if (ControlsLocked == true)
+            if ((key.Key == ConsoleKey.L) &&
+                ((key.Modifiers == ConsoleModifiers.Control) ||
+                 (key.Modifiers == (ConsoleModifiers.Control | ConsoleModifiers.Shift))))
             {
-                switch (key.KeyChar)
-                {
-                    case '\f':
-                        // This is related to "Ctrl + Shift + L"
-                        return GetKeyboardEventExtended(key);
-                    case '?':
-                    case '/':
-                        return KeyboardEvent.ShowControls;
-                    case 'i':
-                    case 'I':
-                        return KeyboardEvent.ShowDeviceInfo;
-                    default:
-                        // Ignore all other operations.
-                        break;
-                }
+                ControlsLocked ^= true;
+                return ControlsLocked ? KeyboardEvent.LockControls : KeyboardEvent.UnlockControls;
+            }
 
+            if ((key.Modifiers & ConsoleModifiers.Control) != 0)
+            {
                 return KeyboardEvent.None;
             }
-            else
+
+            if (ControlsLocked)
+            {
+                if ((key.Modifiers & ConsoleModifiers.Alt) != 0)
+                {
+                    return KeyboardEvent.None;
+                }
+
+                return key.KeyChar switch
+                {
+                    '?' or '/' => KeyboardEvent.ShowControls,
+                    'i' or 'I' => KeyboardEvent.ShowDeviceInfo,
+                    _ => KeyboardEvent.None
+                };
+            }
+
+            if (key.Key >= ConsoleKey.D0 && key.Key <= ConsoleKey.D9)
+            {
+                int preset = key.Key - ConsoleKey.D0;
+                return key.Modifiers switch
+                {
+                    0 => KeyboardEvent.RecallPreset0 + preset,
+                    ConsoleModifiers.Shift => KeyboardEvent.SetPreset0 + preset,
+                    ConsoleModifiers.Alt => KeyboardEvent.SavePreset0 + preset,
+                    _ => KeyboardEvent.None
+                };
+            }
+
+            if (key.Modifiers == 0)
             {
                 switch (key.Key)
                 {
-                    case ConsoleKey.UpArrow:
-                    case ConsoleKey.DownArrow:
-                    case ConsoleKey.RightArrow:
-                    case ConsoleKey.LeftArrow:
-                    case ConsoleKey.Enter:
-                    case ConsoleKey.L:
-                        // This is related to:
-                        // Navigation keys, and other keystrokes involving
-                        // Control/Shift/Alt. For instance: "Ctrl + Shift + L"
-                        return GetKeyboardEventExtended(key);
-                    case ConsoleKey.D0:
-                    case ConsoleKey.D1:
-                    case ConsoleKey.D2:
-                    case ConsoleKey.D3:
-                    case ConsoleKey.D4:
-                    case ConsoleKey.D5:
-                    case ConsoleKey.D6:
-                    case ConsoleKey.D7:
-                    case ConsoleKey.D8:
-                    case ConsoleKey.D9:
-                        byte preset = (byte)(key.Key - ConsoleKey.D0);
-                        if (key.Modifiers.HasFlag(ConsoleModifiers.Alt))
-                        {
-                            return KeyboardEvent.SavePreset0 + preset;
-                        }
-                        else if (key.Modifiers.HasFlag(ConsoleModifiers.Shift))
-                        {
-                            return KeyboardEvent.SetPreset0 + preset;
-                        }
-                        else
-                        {
-                            return KeyboardEvent.RecallPreset0 + preset;
-                        }
-                    case ConsoleKey.W:
-                        if (key.KeyChar == 'w')
-                        {
-                            return KeyboardEvent.IncrementVoltage;
-                        }
-                        else
-                        {
-                            return KeyboardEvent.IncrementVoltage10x;
-                        }
-                    case ConsoleKey.S:
-                        if (key.KeyChar == 's')
-                        {
-                            return KeyboardEvent.DecrementVoltage;
-                        }
-                        else
-                        {
-                            return KeyboardEvent.DecrementVoltage10x;
-                        }
-                    case ConsoleKey.D:
-                        if (key.KeyChar == 'd')
-                        {
-                            return KeyboardEvent.IncrementCurrent;
-                        }
-                        else
-                        {
-                            return KeyboardEvent.IncrementCurrent10x;
-                        }
-                    case ConsoleKey.A:
-                        if (key.KeyChar == 'a')
-                        {
-                            return KeyboardEvent.DecrementCurrent;
-                        }
-                        else
-                        {
-                            return KeyboardEvent.DecrementCurrent10x;
-                        }
-                    case ConsoleKey.Q:
-                        return KeyboardEvent.Quit;
-                    case ConsoleKey.I:
-                        return KeyboardEvent.ShowDeviceInfo;
-                    default:
-                        // Process keys that partially fall under OEM designations.
-                        switch (key.KeyChar)
-                        {
-                            case '+':
-                            case '=':
-                                return KeyboardEvent.OutputOn;
-                            case '-':
-                            case '_':
-                                return KeyboardEvent.OutputOff;
-                            case '?':
-                            case '/':
-                                return KeyboardEvent.ShowControls;
-                            case '`':
-                            case '~':
-                                return KeyboardEvent.OutputToggle;
-                            default:
-                                return KeyboardEvent.None;
-                        }
+                    case ConsoleKey.UpArrow: return KeyboardEvent.PreviousControl;
+                    case ConsoleKey.DownArrow: return KeyboardEvent.NextControl;
+                    case ConsoleKey.RightArrow: return KeyboardEvent.PreviousDigit;
+                    case ConsoleKey.LeftArrow: return KeyboardEvent.NextDigit;
                 }
             }
+            else if (key.Modifiers == ConsoleModifiers.Shift)
+            {
+                switch (key.Key)
+                {
+                    case ConsoleKey.UpArrow: return KeyboardEvent.IncrementDigit;
+                    case ConsoleKey.DownArrow: return KeyboardEvent.DecrementDigit;
+                }
+            }
+
+            if ((key.Modifiers & ConsoleModifiers.Alt) != 0)
+            {
+                return KeyboardEvent.None;
+            }
+
+            return key.KeyChar switch
+            {
+                'w' => KeyboardEvent.IncrementVoltage,
+                'W' => KeyboardEvent.IncrementVoltage10x,
+                's' => KeyboardEvent.DecrementVoltage,
+                'S' => KeyboardEvent.DecrementVoltage10x,
+                'd' => KeyboardEvent.IncrementCurrent,
+                'D' => KeyboardEvent.IncrementCurrent10x,
+                'a' => KeyboardEvent.DecrementCurrent,
+                'A' => KeyboardEvent.DecrementCurrent10x,
+                'q' or 'Q' => KeyboardEvent.Quit,
+                'i' or 'I' => KeyboardEvent.ShowDeviceInfo,
+                '+' or '=' => KeyboardEvent.OutputOn,
+                '-' or '_' => KeyboardEvent.OutputOff,
+                '?' or '/' => KeyboardEvent.ShowControls,
+                '`' or '~' => KeyboardEvent.OutputToggle,
+                _ => KeyboardEvent.None
+            };
         }
     }
 }
