@@ -324,16 +324,17 @@ namespace PowerSupplyApp
             int vo_limit = (activeState.VoltageOutputMax > supply.Presets[supply.Output.Preset].OVP) ?
                 supply.Presets[supply.Output.Preset].OVP : activeState.VoltageOutputMax;
             int io_limit = supply.Presets[supply.Output.Preset].OCP;
-
-            var width = Console.WindowWidth - 3;
+            var width = OperatingSystem.IsMacOS() ?
+                (Console.WindowWidth - 4) :
+                (Console.WindowWidth - 3);
             double vLoad = (double)activeState.Voltage / vo_limit;
             double iLoad = (double)activeState.Current / io_limit;
 
             return new Grid()
                 .AddColumns(2)
                 .Centered()
-                .AddRow(new Markup("V", scheme.RowHeader), ProgressBar.GetMarkup(vLoad, width, scheme.Bar))
-                .AddRow(new Markup("I", scheme.RowHeader), ProgressBar.GetMarkup(iLoad, width, scheme.Bar));
+                .AddRow(new Markup("V", scheme.RowHeader), ProgressBar.GetMarkup(vLoad, width - 1, scheme.Bar))
+                .AddRow(new Markup("I", scheme.RowHeader), ProgressBar.GetMarkup(iLoad, width - 1, scheme.Bar));
         }
 
         /// <summary>
