@@ -230,20 +230,9 @@ namespace PowerSupplyApp
 
                 if (Console.KeyAvailable)
                 {
-                    ConsoleKeyInfo key = Console.ReadKey(true);
-
-                    // Flush the input buffer.
-                    while (Console.KeyAvailable)
-                        Console.ReadKey(false);
-
-                    switch (key.KeyChar)
+                    if (GetKeyboardEvent(ReadKeyAndDiscardPending()) == KeyboardEvent.Quit)
                     {
-                        case 'q':
-                        case 'Q':
-                            runInteractive = false;
-                            break;
-                        default:
-                            break;
+                        runInteractive = false;
                     }
                 }
             }
