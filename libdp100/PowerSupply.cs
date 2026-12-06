@@ -155,7 +155,7 @@ namespace LibDP100
         /// <summary>
         /// Indicates whether the worker thread should continue to run.
         /// </summary>
-        private bool workerThreadRun;
+        private volatile bool workerThreadRun;
 
         /// <summary>
         /// The time between each read performed by the worker thread.
@@ -163,14 +163,9 @@ namespace LibDP100
         private TimeSpan workerThreadSleepTime;
 
         /// <summary>
-        /// Token to cancel the delay to allow additional work to be done.
+        /// Wakes the worker when there is additional work or it is stopping.
         /// </summary>
-        private CancellationToken workerThreadSleepCancellation = new CancellationToken();
-
-        /// <summary>
-        /// Cancellation token source for the worker thread.
-        /// </summary>
-        CancellationTokenSource workerThreadSleepCts = new CancellationTokenSource();
+        private readonly AutoResetEvent workerThreadWake = new AutoResetEvent(false);
 
         /// <summary>
         /// Delegate for processing input report buffer data.
@@ -385,21 +380,21 @@ namespace LibDP100
                 workerThread = new Thread(new ThreadStart(WorkerThread));
             }
 
+            workerThreadSleepTime = sleepTime;
             workerThreadRun = true;
             workerThread.Start();
-            workerThreadSleepTime = sleepTime;
         }
 
         /// <summary>
-        /// Stops the worker thread.
+        /// Stops the worker thread and waits for it to finish, unless called by the worker itself.
         /// </summary>
         public void StopWorkerThread()
         {
             workerThreadRun = false;
-
-            while (workerThread.ThreadState == System.Threading.ThreadState.Running)
+            workerThreadWake.Set();
+            if (workerThread != Thread.CurrentThread && workerThread.IsAlive)
             {
-                Thread.Yield();
+                workerThread.Join();
             }
         }
 
@@ -1196,8 +1191,6 @@ namespace LibDP100
         {
             Stopwatch sw = new Stopwatch();
             int milliseconds;
-            workerThreadSleepCancellation = workerThreadSleepCts.Token;
-
             while (workerThreadRun)
             {
                 sw.Restart();
@@ -1215,20 +1208,7 @@ namespace LibDP100
                 milliseconds = (int)(workerThreadSleepTime.TotalMilliseconds - (int)sw.ElapsedMilliseconds);
                 if (milliseconds > 0)
                 {
-                    try
-                    {
-                        Task.Delay(milliseconds, workerThreadSleepCancellation).Wait(workerThreadSleepCancellation);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                    }
-                    finally
-                    {
-                        // Reset the cancellation token source.
-                        workerThreadSleepCts.Dispose();
-                        workerThreadSleepCts = new CancellationTokenSource();
-                        workerThreadSleepCancellation = workerThreadSleepCts.Token;
-                    }
+                    workerThreadWake.WaitOne(milliseconds);
                 }
             }
         }
@@ -1239,7 +1219,7 @@ namespace LibDP100
         /// </summary>
         public void SignalRunWorker()
         {
-            workerThreadSleepCts.Cancel();
+            workerThreadWake.Set();
         }
 
         /// <summary>
@@ -1247,6 +1227,7 @@ namespace LibDP100
         /// </summary>
         private void Dispose()
         {
+            hidStreamMutex.WaitOne();
             try
             {
                 if (hidStream != null)
@@ -1257,8 +1238,15 @@ namespace LibDP100
             }
             finally
             {
-                macDeviceLock?.Dispose();
-                macDeviceLock = null;
+                try
+                {
+                    macDeviceLock?.Dispose();
+                    macDeviceLock = null;
+                }
+                finally
+                {
+                    hidStreamMutex.ReleaseMutex();
+                }
             }
         }
 
@@ -1465,56 +1453,60 @@ namespace LibDP100
             IAsyncResult? ar = null;
 
             hidStreamMutex.WaitOne();
-
-            if (hidStream == null)
-            {
-                return result;
-            }
-
             try
             {
-                hidStream.Write(outputReport);
-            }
-            catch (IOException)
-            {
-                Disconnect();
-                hidStreamMutex.ReleaseMutex();
-                return PowerSupplyResult.DeviceNotConnected;
-            }
-
-            var stopwatch = Stopwatch.StartNew();
-
-            while (!done)
-            {
-                ar ??= hidStream.BeginRead(inputReportBuffer, 0, inputReportBuffer.Length, null, null);
-
-                if (ar != null)
+                if (hidStream == null)
                 {
-                    if (ar.IsCompleted)
-                    {
-                        int byteCount = hidStream.EndRead(ar);
-                        ar = null;
-
-                        if (byteCount > 0)
-                        {
-                            PrintInputReportHex(inputReportBuffer);
-                            result = handler.Invoke(inputReportBuffer);
-                            done = true;
-                        }
-                    }
+                    return PowerSupplyResult.DeviceNotConnected;
                 }
 
-                if (stopwatch.Elapsed >= ResponseTimeout) { break; }
-            }
+                try
+                {
+                    hidStream.Write(outputReport);
+                }
+                catch (IOException)
+                {
+                    Disconnect();
+                    return PowerSupplyResult.DeviceNotConnected;
+                }
 
-            if (!done)
+                var stopwatch = Stopwatch.StartNew();
+
+                while (!done)
+                {
+                    ar ??= hidStream.BeginRead(inputReportBuffer, 0, inputReportBuffer.Length, null, null);
+
+                    if (ar != null)
+                    {
+                        if (ar.IsCompleted)
+                        {
+                            int byteCount = hidStream.EndRead(ar);
+                            ar = null;
+
+                            if (byteCount > 0)
+                            {
+                                PrintInputReportHex(inputReportBuffer);
+                                result = handler.Invoke(inputReportBuffer);
+                                done = true;
+                            }
+                        }
+                    }
+
+                    if (stopwatch.Elapsed >= ResponseTimeout) { break; }
+                }
+
+                if (!done)
+                {
+                    Debug.WriteLine("Timeout!\n");
+                    result = PowerSupplyResult.Timeout;
+                }
+
+                return result;
+            }
+            finally
             {
-                Debug.WriteLine("Timeout!\n");
-                result = PowerSupplyResult.Timeout;
+                hidStreamMutex.ReleaseMutex();
             }
-
-            hidStreamMutex.ReleaseMutex();
-            return result;
         }
 
         #endregion Core Utils
