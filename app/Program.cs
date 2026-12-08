@@ -96,19 +96,32 @@ namespace PowerSupplyApp
             if (psu != null)
             {
                 psu.DebugMode = debug;
-                psu.GetDeviceInfo();
-                psu.GetSystemParams();
-                psu.Reload();
+                PowerSupplyResult deviceInfoResult = psu.GetDeviceInfo();
+                PowerSupplyResult systemParamsResult = psu.GetSystemParams();
+                PowerSupplyResult reloadResult = psu.Reload();
 
-                if (loadConfiguration || saveConfiguration || checkConfiguration)
+                if (saveConfiguration &&
+                    (deviceInfoResult != PowerSupplyResult.OK ||
+                     systemParamsResult != PowerSupplyResult.OK ||
+                     reloadResult != PowerSupplyResult.OK ||
+                     string.IsNullOrWhiteSpace(psu.Device.SerialNumber)))
+                {
+                    ShowError("Could not read the device configuration for saving.");
+                    psu.Disconnect();
+                    return (int)ProcessArgsResult.ReadError;
+                }
+
+                if (loadConfiguration || checkConfiguration)
                 {
                     devSettings = settings.FindDeviceBySerialNumber(psu.Device.SerialNumber);
                     if (devSettings == null)
                     {
+                        ShowError("No saved device entry was found.");
                         return (int)ProcessArgsResult.NoAliasedDeviceFound;
                     }
                     else if (devSettings.Config == null)
                     {
+                        ShowError("No saved device configuration was found.");
                         return (int)ProcessArgsResult.NoConfigurationPresent;
                     }
                 }
@@ -165,12 +178,18 @@ namespace PowerSupplyApp
 
             if (saveConfiguration && result == ProcessArgsResult.Ok)
             {
+                devSettings ??= settings.FindDeviceBySerialNumber(psu.Device.SerialNumber);
                 if (devSettings == null)
                 {
-                    return (int)ProcessArgsResult.NoAliasedDeviceFound;
+                    devSettings = new AliasedDevice { Serial = psu.Device.SerialNumber };
+                    settings.AliasedDevices.Add(devSettings);
                 }
 
-                SaveConfiguration(psu, devSettings);
+                if (!SaveConfiguration(psu, devSettings))
+                {
+                    ShowError("Failed to store settings!");
+                    result = ProcessArgsResult.StoreError;
+                }
             }
 
             psu.Disconnect();
