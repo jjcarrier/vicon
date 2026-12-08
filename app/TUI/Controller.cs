@@ -240,6 +240,7 @@ namespace PowerSupplyApp
 
         public static void RunNormalMode()
         {
+            restorePresetPending = false;
             if (psu == null)
             {
                 return;
