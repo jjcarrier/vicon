@@ -78,6 +78,7 @@ namespace PowerSupplyApp
         private static bool faulted = false;
         private static bool controlsLocked = false;
         private static bool altBufferState = false;
+        private static bool restorePresetPending = false;
 
         private static bool ShowTuiHelpFooter => !settings.HideTuiHelpFooter;
 
@@ -301,6 +302,7 @@ namespace PowerSupplyApp
                 .AddRow(new Markup("[blue]d[/]/[blue]D[/]"), new Markup("Increment Milliamps (x1/x10)"))
                 .AddRow(new Markup("[blue]a[/]/[blue]A[/]"), new Markup("Decrement Milliamps (x1/x10)"))
                 .AddRow(new Markup("[blue]0[/]-[blue]9[/]"), new Markup("Preset Selection"))
+                .AddRow(new Markup("[blue]p[/], then [blue]0[/]-[blue]9[/]"), new Markup("Restore Preset from Non-Volatile Storage"))
                 .AddRow(new Markup("[blue]Alt[/] + [blue]0[/]-[blue]9[/]"), new Markup("Alter/Store Current Setpoints to Preset"))
                 .AddRow(new Markup("[blue]↑[/]/[blue]↓[/]/[blue]←[/]/[blue]→[/]"), new Markup("Entry Navigation"))
                 .AddRow(new Markup("[blue]Shift[/] + [blue]↑[/]/[blue]↓[/]"), new Markup("Digit Modification"))
@@ -678,6 +680,7 @@ namespace PowerSupplyApp
             string controlsCaption = wavegenMode ?
                 (ControlsLocked ? "Controls locked. Press Ctrl+L to Unlock." : "Press Q to Quit.") :
                 (ControlsLocked ? "Controls locked. Press Ctrl+L to Unlock. Press ? to Show Controls." :
+                restorePresetPending ? "Restore preset: Press 0-9, or another key to Cancel." :
                 "Press Q to Quit. Press ? to Show Controls.");
             Grid grid = new Grid()
                 .AddColumns(1)
@@ -706,24 +709,58 @@ namespace PowerSupplyApp
                 return KeyboardEvent.None;
             }
 
-            return GetKeyboardEvent(ReadKeyAndDiscardPending());
+            ConsoleKeyInfo key = ReadKeyAndDiscardPending(true, out ConsoleKeyInfo? queuedKey);
+            KeyboardEvent result = GetKeyboardEvent(key);
+            if (queuedKey is ConsoleKeyInfo nextKey)
+            {
+                if (IsPresetDigit(nextKey))
+                {
+                    result = GetKeyboardEvent(nextKey);
+                }
+                else
+                {
+                    restorePresetPending = false;
+                }
+            }
+            return result;
         }
 
-        private static ConsoleKeyInfo ReadKeyAndDiscardPending()
+        private static ConsoleKeyInfo ReadKeyAndDiscardPending() =>
+            ReadKeyAndDiscardPending(false, out _);
+
+        private static ConsoleKeyInfo ReadKeyAndDiscardPending(bool allowPresetSequence, out ConsoleKeyInfo? queuedKey)
         {
             ConsoleKeyInfo key = Console.ReadKey(true);
+            queuedKey = null;
+            bool readNext = allowPresetSequence && ViewMode == ViewMode.Normal && !ControlsLocked && IsPresetPrefix(key);
 
-            // Avoid replaying stale input after a slow operation.
+            // Only a preset prefix may consume one queued key; discard all other stale input.
             while (Console.KeyAvailable)
             {
-                Console.ReadKey(true);
+                ConsoleKeyInfo pending = Console.ReadKey(true);
+                if (readNext)
+                {
+                    queuedKey = pending;
+                    readNext = false;
+                }
             }
 
             return key;
         }
 
+        private static bool IsPresetPrefix(ConsoleKeyInfo key) =>
+            (key.KeyChar == 'p' || key.KeyChar == 'P') &&
+            (key.Modifiers & (ConsoleModifiers.Control | ConsoleModifiers.Alt)) == 0;
+
+        private static bool IsPresetDigit(ConsoleKeyInfo key) =>
+            key.KeyChar >= '0' && key.KeyChar <= '9' &&
+            (key.Modifiers & (ConsoleModifiers.Control | ConsoleModifiers.Alt)) == 0;
+
         private static KeyboardEvent GetKeyboardEvent(ConsoleKeyInfo key)
         {
+            bool restorePreset = restorePresetPending;
+            restorePresetPending = false;
+
             if (ViewMode == ViewMode.Controls)
             {
                 return KeyboardEvent.ReturnToNormal;
@@ -764,13 +801,23 @@ namespace PowerSupplyApp
                 };
             }
 
+            if (restorePreset && IsPresetDigit(key))
+            {
+                return KeyboardEvent.SetPreset0 + (key.KeyChar - '0');
+            }
+
+            if (IsPresetPrefix(key))
+            {
+                restorePresetPending = true;
+                return KeyboardEvent.None;
+            }
+
             if (key.Key >= ConsoleKey.D0 && key.Key <= ConsoleKey.D9)
             {
                 int preset = key.Key - ConsoleKey.D0;
                 return key.Modifiers switch
                 {
                     0 => KeyboardEvent.RecallPreset0 + preset,
-                    ConsoleModifiers.Shift => KeyboardEvent.SetPreset0 + preset,
                     ConsoleModifiers.Alt => KeyboardEvent.SavePreset0 + preset,
                     _ => KeyboardEvent.None
                 };
