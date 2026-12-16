@@ -190,6 +190,12 @@ vicon --mv 3300 --ma 500 --delay 500 --on --delay 5000 --off --json
 {"Command":"WriteOutputOff","Response":{"On":false}}
 ```
 
+`--off` checks that the device reports both OFF mode and a cleared output
+switch. It allows up to ten 100 ms settling intervals between status reads.
+If confirmation fails, the CLI returns a write error and skips the remaining
+commands. These checks use the device's own reports, not an independent
+measurement of the voltage at the terminals.
+
 </details>
 
 <details>

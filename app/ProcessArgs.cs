@@ -77,7 +77,7 @@ namespace PowerSupplyApp
             grid.AddRow("  [white]--on[/]", "",
                 "Sets the output ON.");
             grid.AddRow("  [white]--off[/]", "",
-                "Sets the output OFF.");
+                "Sets the output OFF and checks the reported switch and active mode.");
             grid.AddRow("  [white]--millivolts[/], [white]--mv[/]", "[silver]<MV>[/]",
                 "Sets the (maximum) output voltage in millivolts.");
             grid.AddRow("  [white]--milliamps[/], [white]--ma[/]", "[silver]<MA>[/]",
@@ -570,6 +570,32 @@ namespace PowerSupplyApp
             return 0;
         }
 
+        private static bool ConfirmOutputOff(PowerSupply inst)
+        {
+            // The switch bit can clear before the active mode leaves CV/CC.
+            // Give the device time to settle, but never repeat the output write.
+            const int maxReads = 11;
+            for (int i = 0; i < maxReads; i++)
+            {
+                if (i > 0)
+                {
+                    Thread.Sleep(100);
+                }
+
+                if (inst.GetActiveStatus() != PowerSupplyResult.OK)
+                {
+                    return false;
+                }
+
+                if (inst.ActiveState.OutputMode == PowerSupplyOutputMode.OFF)
+                {
+                    return inst.GetOutput() == PowerSupplyResult.OK && !inst.Output.On;
+                }
+            }
+
+            return false;
+        }
+
         private static int ProcessWrite(PowerSupply inst, Operation op, string[] args, int index)
         {
             bool result = false;
@@ -589,7 +615,7 @@ namespace PowerSupplyApp
 
                 case Operation.WriteOutputOff:
                     argsToProcess = 1;
-                    result = inst.SetOutputOff() == PowerSupplyResult.OK;
+                    result = inst.SetOutputOff() == PowerSupplyResult.OK && ConfirmOutputOff(inst);
                     break;
 
                 case Operation.UsePreset:
@@ -1254,7 +1280,9 @@ namespace PowerSupplyApp
             }
             else
             {
-                string msg = $"Could not process argument ({args[index]})";
+                string msg = op == Operation.WriteOutputOff
+                    ? "Could not confirm output OFF. Check the power supply before continuing."
+                    : $"Could not process argument ({args[index]})";
                 if (serializeAsJson)
                 {
                     SerializeObject(new CommandResponse
